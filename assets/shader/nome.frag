@@ -30,13 +30,13 @@ float signPow(float val, float pt){
 }
 
 vec3 getCamDir(float idx) {
-    int i = int(mod(floor(idx + 0.5), 6.0));
-    if (i == 0) return vec3(-1.0,  0.0,  0.0); // 左
-    if (i == 1) return vec3( 0.0,  0.0,  1.0); // 前
-    if (i == 2) return vec3( 0.0,  1.0,  0.0); // 上
-    if (i == 3) return vec3( 1.0,  0.0,  0.0); // 右
-    if (i == 4) return vec3( 0.0,  0.0, -1.0); // 後
-    return             vec3( 0.0, -1.0,  0.0); // 下
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3(-0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( 0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, -0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -220,17 +220,8 @@ void main() {
     vec2 uv = v_uv;
 	float dist = length(vec3(uv, v_z));
 	
-	float blendMode = smoothstep(0.382, 0.618, u_darkGlow);
-    vec3 camDir = getCamDir(u_camIndex);
-
-    float phiDrift = 0.0344 * sin(u_time * 0.23 + u_camIndex * 0.618);
-    float invPhiDrift = 0.01314 * cos(u_time * 0.17 - u_camIndex * 0.382);
-
-    float camSpread = mix(0.09, 0.0344, blendMode) * g3();
-	float depthScale = (1.0 + camDir.z * mix(0.1314, 0.0557, blendMode)) * g3();
-	
-	float g4 = signPow(0.618, -2.618 - length(vec2(uv.x, u_darkGlow * v_z)) * 0.618 + invPhiDrift);
-    float g5 = signPow(0.618, 2.618 + length(vec2(uv.y, u_darkGlow * v_z)) * 0.618 - phiDrift);
+	float g4 = signPow(0.618, -2.618 - length(vec2(uv.x, u_darkGlow * v_z)) * 0.618);
+    float g5 = signPow(0.618, 2.618 + length(vec2(uv.y, u_darkGlow * v_z)) * 0.618);
 	float g6 = signPow(0.618, 4.237 + dist * 0.618);
 	
 	float local_t = u_time * (1.0 + 0.146 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
@@ -242,8 +233,11 @@ void main() {
 		local_t -= g5 * dist;
 	}
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	float cam_z = v_z + camDir.z;
+	
 	// singularity
-	uv = abs(uv) - sin(g5 + g2() * u_complexity) - cos(g5 + g2() * u_intensity) + camDir.xy * camSpread;
+	uv = abs(uv) - sin(g5 + g2() * u_complexity) - cos(g5 + g2() * u_intensity) + camDir.xy;
 	uv *= rot2(g5 + g2() * u_complexity + local_t * 0.09);
 	// freedom
 	uv = abs(uv) / (dot(uv, uv)) - (p1.xy / p2.xy);
@@ -253,19 +247,19 @@ void main() {
 	
 	// possibility
 	vec2 warped = uv;
-    warped.x += (g3() + g3() * u_speed) * sin(local_t * 0.382 + uv.y * g4 + v_z * g2());
-    warped.y += (g3() + g3() * u_complexity) * cos(local_t * 0.618 + uv.x * g1() + v_z * g3());
+    warped.x += (g3() + g3() * u_speed) * sin(local_t * 0.382 + uv.y * g4 + cam_z * g2());
+    warped.y += (g3() + g3() * u_complexity) * cos(local_t * 0.618 + uv.x * g1() + cam_z * g3());
 	
 	if(u_darkGlow > 0.5) {
-		warped.x /= (g3() + g3() * u_speed) * sin(local_t * 0.3 + uv.y * g4 + v_z * g2());
-		warped.y /= (g3() + g3() * u_complexity) * cos(local_t * 0.7 + uv.x * g1() + v_z * g3());
+		warped.x /= (g3() + g3() * u_speed) * sin(local_t * 0.3 + uv.y * g4 + cam_z * g2());
+		warped.y /= (g3() + g3() * u_complexity) * cos(local_t * 0.7 + uv.x * g1() + cam_z * g3());
 	}
 	
     vec2 pos = warped * 17.95;
 	
 	float punch = signPow(g5 + g2() * u_intensity * u_complexity * u_speed * u_peak, g4);
 	float freeze =  signPow(g2() - (u_intensity + u_complexity + u_speed + u_peak) / g4, g4);
-	float bigZ =  signPow(v_z * 76.05 * freeze, g4) * depthScale;
+	float bigZ =  signPow(cam_z * 76.05 * freeze, g4);
 	
 	if(u_darkGlow > 0.618) {
 		bigZ /= (g2() + u_volume_smooth);
@@ -391,31 +385,31 @@ void main() {
 	if(u_darkGlow > 0.5) {
 		if(v_uv.x < lrpunch) {
 			// bubble
-			if (v_z > (g3() + u_left) * wave || 0.618 * stripes > bigZ) discard;
+			if (cam_z > (g3() + u_left) * wave || 0.618 * stripes > bigZ) discard;
 		}
 		else{
 			// bubble
-			if (v_z > 0.618 * wave || (g3() + u_right) * stripes > bigZ) discard;
+			if (cam_z > 0.618 * wave || (g3() + u_right) * stripes > bigZ) discard;
 		}
 		
 		if(v_uv.y > lrpunch) {
 			// bubble
-			if (v_z > lrpunch * wave || g3() * stripes > bigZ) discard;
+			if (cam_z > lrpunch * wave || g3() * stripes > bigZ) discard;
 		}
 		else{
 			// bubble
-			if (v_z > g3() * wave || lrpunch * stripes > bigZ) discard;
+			if (cam_z > g3() * wave || lrpunch * stripes > bigZ) discard;
 		}
 		leftCol = g2() - exp(-finalColor * g3());
 	}
 	else {
 		if(v_uv.x < v_uv.y) {
 			// bubble
-			if (v_z > 0.618 * wave || g3() * stripes > bigZ) discard;
+			if (cam_z > 0.618 * wave || g3() * stripes > bigZ) discard;
 		}
 		else{
 			// bubble
-			if (v_z > g3() * wave || 0.618 * stripes > bigZ) discard;
+			if (cam_z > g3() * wave || 0.618 * stripes > bigZ) discard;
 		}
 		rightCol = g2() - exp(-finalColor * g3());
 	}
