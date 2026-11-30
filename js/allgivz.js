@@ -2417,6 +2417,7 @@ class AudioMap {
 				u_useCamera: { value: 0.0 },
 				u_prevFrame: { value: new THREE.Texture() },
 				u_bpm: { value: 60.0 },
+				u_camIndex: { value: 1.0}
 			},
 			vertexShader: `void main() { gl_Position = vec4(position, 1.0); }`,
 			fragmentShader: `void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`
@@ -2656,6 +2657,7 @@ class AudioMap {
 		}
 		
 		const index = frameCount % 6;
+		this.material.uniforms.u_camIndex.value = index;
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
