@@ -183,6 +183,17 @@ class AudioMap {
 		this.l = false;
 		
 		this.zOrder = ['intensity', 'speed', 'complexity'];
+		
+		this.CUBE_PERMS = [
+			['low',  'mid',  'high'],
+			['low',  'high', 'mid'],
+			['mid',  'low',  'high'],
+			['mid',  'high', 'low'],
+			['high', 'low',  'mid'],
+			['high', 'mid',  'low'],
+		];
+		this.magicCube = [1,1,1,1,1,1];
+		this._cubeBands = { 'intensity': null, 'speed': null, 'complexity': null };
 	}
 	
 	async buildMainUI(overlayText, linkText, url, audioPath) {
@@ -1521,6 +1532,7 @@ class AudioMap {
 			}
 			else {
 				this.handleGivz(mapping, min, max);
+				this.updateMagicCube();
 			}
 			
 			el.value = this.params[mapping.key];
@@ -1649,6 +1661,8 @@ class AudioMap {
 	}
 	
 	handleGivz(mapping, min, max) {
+		this.magicCube = [1,1,1,1,1,1];
+		
 		const data = this.uea.process(this.dataArray);
 		const bands = this.updateBandIndices(this.analyser.fftSize, this.audioContext.sampleRate, data.length);
 		const bandList = [bands.all, bands.low, bands.mid, bands.high];
@@ -1716,7 +1730,7 @@ class AudioMap {
 			}
 		}
 		
-		result = this.resolveMetricWithVolumeAndPeak(bandList, this.material.uniforms.u_volume.value, this.material.uniforms.u_peak.value, this.material.uniforms.u_volume_smooth.value);
+		result = this.resolveMetricWithVolumeAndPeak(bandList, this.material.uniforms.u_volume.value, this.material.uniforms.u_peak.value, this.material.uniforms.u_volume_smooth.value, mapping.key);
 		
 		// 初始化狀態對象 (防止 undefined 報錯)
 		if (!mapping.state) {
@@ -1799,33 +1813,50 @@ class AudioMap {
 	// currentTarget: 當下平均音量 (0..1)
 	// currentPeak:   當下峰值 (0..1)
 	// smoothedVol:   this.smoothedVolume (0..1)
-	resolveMetricWithVolumeAndPeak(metric4, currentTarget, currentPeak, smoothedVol) {
-		// 1. 音量太小時先收斂，避免小聲或底噪把畫面推高
-		/*if (currentTarget < 0.02) {
-			return 0;
-		}*/
-	
+	resolveMetricWithVolumeAndPeak(metric4, currentTarget, currentPeak, smoothedVol, channelKey = null) {
 		const vAll  = metric4[0].result;
 		const vLow  = metric4[1].result;
 		const vMid  = metric4[2].result;
 		const vHigh = metric4[3].result;
-	
-		// 2. 挑出低中高裡目前最高的一個，但不要讓它無條件獨吞
+
+		// 記錄這一個通道（A / B / C）的 low / mid / high，供本幀 magicCube 使用
+		if (channelKey && this._cubeBands) {
+			this._cubeBands[channelKey] = { low: vLow, mid: vMid, high: vHigh };
+		}
+
 		let maxSub = vLow;
 		if (vMid > maxSub) maxSub = vMid;
 		if (vHigh > maxSub) maxSub = vHigh;
+
+		const peakBoost = Math.min(0.382, currentPeak * 0.618);
+		const subWeight = 0.236 + peakBoost;
+		const allWeight = 1 - subWeight;
+
+		return vAll * subWeight + maxSub * allWeight;
+	}
 	
-		// 3. 用 peak 決定「局部最大值」跟「all」誰佔多一點
-		// peak 越高，代表有明顯尖峰，局部最大值權重略升；否則多留一點給 vAll，避免一直拉高
-		const peakBoost = Math.min(0.382, currentPeak * 0.618); // 0 ~ 0.35
-		const subWeight = 0.236 + peakBoost;                   // 0.25 ~ 0.60
-		const allWeight = 1 - subWeight;                      // 0.40 ~ 0.75
-	
-		let combined = vAll * subWeight + maxSub * allWeight;
-	
-		// 4. 結合整體音量動態，讓畫面跟著音量有起伏、不會死頂在高位
-		const envScale = Math.min(1, 0.382 + smoothedVol * 0.618 + currentTarget * 0.382);
-		return combined;//Math.max(0, Math.min(1, combined * envScale));
+	updateMagicCube() {
+		const { complexity, intensity, speed } = this._cubeBands || {};
+		if (!complexity || !intensity || !speed) return;
+
+		// 各自先抓一個體感縮放係數，再 clamp 到 0..1，讓三個通道說話份量比較接近
+		const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+
+		const normBand = (bandObj, scale) => ({
+			low:  clamp01((bandObj.low  ?? 0) * scale),
+			mid:  clamp01((bandObj.mid  ?? 0) * scale),
+			high: clamp01((bandObj.high ?? 0) * scale),
+		});
+
+		const nC = normBand(complexity, 1.0);
+		const nI = normBand(intensity, 1.0);
+		const nS = normBand(speed, 1.0);
+
+		for (let i = 0; i < 6; i++) {
+			const [bC, bI, bS] = this.CUBE_PERMS[i];
+			const mix = (nC[bC] * nI[bI] * nS[bS]);
+			this.magicCube[i] += mix;
+		}
 	}
 	
 	async initAudio(audioPath = null) {
@@ -2658,6 +2689,13 @@ class AudioMap {
 		
 		const index = frameCount % 6;
 		this.material.uniforms.u_camIndex.value = index;
+		
+		this.material.uniforms.u_intensity.value *= this.magicCube[index % 6];
+		this.material.uniforms.u_complexity.value *= this.magicCube[(index + 1) % 6];
+		this.material.uniforms.u_speed.value *= this.magicCube[(index + 2) % 6];
+		this.material.uniforms.u_volume.value *= this.magicCube[(index + 3) % 6];
+		this.material.uniforms.u_peak.value *= this.magicCube[(index + 4) % 6];
+		this.material.uniforms.u_volume_smooth.value *= this.magicCube[(index + 5) % 6];
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
