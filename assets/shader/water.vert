@@ -8,11 +8,26 @@ uniform float u_volume_smooth;
 uniform float u_intensity;
 uniform float u_complexity;
 uniform float u_speed;
+uniform float u_fps;
+uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform vec2 u_orient;
 
+#define PI 3.14159265359
+
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -52,13 +67,19 @@ void main() {
 	
 	float g4 = signPow(0.618, -2.618 - abs(v_centered_uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(v_centered_uv.y) * 0.618);
+	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
 
+	dist = length(vec3(v_centered_uv, sin(local_t)));
+	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
+	float swing = sin(local_t + dist) * g5;
+	
     // --- 讓紙張波動的靈魂：多頻率湍流波 ---
     float t = local_t * 0.618; // 波動速度
     float z = 0.0;
     
     // 用三個不同方向的波疊加，創造非線性的「紙張揉動感」
-    vec2 p = uv * 4.237; 
+    vec2 p = uv * 4.237 + swing + camDir.xy; 
     z += sin(p.x + t) * 0.09;
     z += cos(p.y + t * 0.854) * 0.09;
     z += sin((p.x + p.y) * g3() + t * 1.236) * 0.0557;
