@@ -27,11 +27,11 @@ float signPow(float val, float pt){
 
 vec3 getCamDir(float idx) {
     int i = int(mod(floor(idx), 6.0));
-    if (i == 0) return vec3(-0.01,  0.0,  0.0);
-    if (i == 1) return vec3( 0.0,  0.0,  0.01);
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
     if (i == 2) return vec3( 0.0,  0.01,  0.0);
-    if (i == 3) return vec3( 0.01,  0.0,  0.0);
-    if (i == 4) return vec3( 0.0,  0.0, -0.01);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
     return             vec3( 0.0, -0.01,  0.0);
 }
 
