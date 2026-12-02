@@ -9,6 +9,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_prevFrame;
 
@@ -16,6 +17,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -74,16 +85,18 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	float swing = sin(local_t + dist) * g5;
 
     // --- 2. 視角透視與變形核心 ---
     // 模擬 3D 傾斜：利用 u_orient 建立一個視點偏移
-    vec2 eyeOffset = u_orient * g2() + swing; 
+    vec2 eyeOffset = u_orient * g2() + swing + camDir.xy; 
     
     // 真正的透視感：uv 越往邊緣，受 orient 的拉伸影響越大
     // 這會產生一種「空間彎曲」進入隧道側邊的感覺
     float perspective = g2() + dot(uv, eyeOffset * g2()) + swing;
-    vec2 p_uv = (uv - eyeOffset) / perspective + swing;
+    vec2 p_uv = (uv - eyeOffset) / perspective + swing + camDir.xy;
 
     // 旋轉矩陣 (傾斜感)
     float rot = u_orient.x * g3();
@@ -101,22 +114,22 @@ void main() {
     // 4. 隧道深度計算 (使用 u_intensity 決定寬窄)
     float zoom = g2() / (r + g5) * (g2() + u_volume_smooth * g3()) + swing;
     // 這裡 p.x 是角度分佈，p.y 是向中心前進的深度
-    vec2 p = vec2(mirrorAngle * (u_intensity * g4 + g2()) / PI, zoom + local_t) + swing;
+    vec2 p = vec2(mirrorAngle * (u_intensity * g4 + g2()) / PI, zoom + local_t) + swing + camDir.xy;
 
     // 5. 域扭曲 (Domain Warping)
-    vec2 warpOffset = vec2(fbm(p * g2() + local_t), fbm(p * g3() - local_t)) + swing;
+    vec2 warpOffset = vec2(fbm(p * g2() + local_t), fbm(p * g3() - local_t)) + swing + camDir.xy;
     float pattern = fbm(p + warpOffset + u_volume_smooth * g3()) + swing;
 
     // 利用 u_orient 影響圖樣偏移，加強「物理傾斜」的錯覺
     float flow = sin(angle * g4 + u_orient.x * g1()) * sin(zoom + u_orient.y * g1()) + swing;
     
     // --- 顏色輸出邏輯 ---
-    vec3 finalCol;
+    vec3 finalCol = camDir;
     
     // 基礎配色
-    vec3 col1 = vec3(0.0, g5, g3()); // 極深紫
-    vec3 col2 = vec3(0.0, g3(), g2());   // 亮藍
-    vec3 baseCol = mix(col1, col2, pattern + u_volume_smooth * 0.618);
+    vec3 col1 = vec3(0.0, g5, g3()) + camDir; // 極深紫
+    vec3 col2 = vec3(0.0, g3(), g2()) + camDir;   // 亮藍
+    vec3 baseCol = mix(col1, col2, pattern + u_volume_smooth * 0.618) + camDir;
 
     if (u_darkGlow < 0.618) {
         // 模式 A：深色發光 (星雲)
@@ -135,7 +148,7 @@ void main() {
 
     // 6. 中心發光 (隨音量與透視點偏移)
     float centerScale = g3() / (r + g5);
-    vec3 centerGlow = vec3(g3(), g2(), g2()) * signPow(centerScale, g2()) * (g2() + u_volume * g1());
+    vec3 centerGlow = vec3(g3(), g2(), g2()) * signPow(centerScale, g2()) * (g2() + u_volume * g1()) + camDir;
     finalCol -= centerGlow;
 
     // 7. 最終消散與暗角

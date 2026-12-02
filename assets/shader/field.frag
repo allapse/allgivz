@@ -10,6 +10,7 @@ uniform float u_complexity;
 uniform float u_speed; 
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_prevFrame;
 
@@ -17,6 +18,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -76,6 +87,8 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(uv.y) * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	float filteredVol = g2() + u_last_volume + clamp(u_volume - u_last_volume, -g5, g5);
     
     // --- 1. 時間與速度演化 ---
@@ -87,10 +100,10 @@ void main() {
 	float swing = sin(local_t + dist) * g5;
 
     // --- 2. 攝像機設置 (Camera & Orientation) ---
-    vec3 ro = vec3(0.0, 0.0, t_axis); // 攝像機位置 (隨時間推進)
+    vec3 ro = vec3(0.0, 0.0, t_axis) + camDir; // 攝像機位置 (隨時間推進)
     
     // 初始視線方向
-    vec3 rd = normalize(vec3(uv, g2())); 
+    vec3 rd = normalize(vec3(uv, g2())) + camDir; 
 
     // 【重要：視角轉動演化】
     // 使用 u_orient 控制 rd 的旋轉，模擬頭部轉動
@@ -101,7 +114,7 @@ void main() {
     // --- 3. Raymarching 核心渲染 ---
     float t = 0.0;
     float glow = 0.0;
-    vec3 p;
+    vec3 p = camDir;
     
     for(int i=0; i<18; i++) {
         p = ro + rd * t + swing;
@@ -118,21 +131,21 @@ void main() {
     float fog = g2() / (g2() + t * t * g5) + swing;
     
     // 動態色譜：低強度為冷調，高強度為輻射橘
-    vec3 baseCol = mix(vec3(g5, g3(), g2()), vec3(g2(), g3(), g5), u_intensity);
+    vec3 baseCol = mix(vec3(g5, g3(), g2()), vec3(g2(), g3(), g5), u_intensity) + camDir;
     
     // 增加一點隨深度變化的色相偏移
     baseCol.rb *= rot(t * g5) + swing; 
     
-    vec3 col = baseCol * glow * g5 * fog;
+    vec3 col = baseCol * glow * g5 * fog + camDir;
     
     // 強力爆發感：當音量極大時，畫面過曝
-    col += vec3(g3(), g2(), 1.0) * pow(u_volume_smooth, g4) * fog;
+    col += vec3(g3(), g2(), 1.0) * pow(u_volume_smooth, g4) * fog + camDir;
 
     // 後處理：光暈補償
     //col = pow(col, vec3(g2())); // Gamma correction 模擬
 	
 	// 2. 量子採樣 (Raymarching + Chromatic Aberration)
-    vec3 sceneCol = col;
+    vec3 sceneCol = col + camDir;
     float t2 = 0.0;
     
     // 這裡進行 RGB 三次步進，模擬「量子色散」效果
@@ -159,9 +172,9 @@ void main() {
 
     // 3. 量子色彩美化 (Quantum Color Grading)
     // 根據 intensity 混合冷色與暖色 (青綠色與紫紅色是量子領域的經典配色)
-    vec3 cool = vec3(0.0, 1.0, g2()); // 青色
-    vec3 warm = vec3(1.0, 0.0, g3()); // 紫紅
-    vec3 colorBase = mix(cool, warm, u_intensity);
+    vec3 cool = vec3(0.0, 1.0, g2()) + camDir; // 青色
+    vec3 warm = vec3(1.0, 0.0, g3()) + camDir; // 紫紅
+    vec3 colorBase = mix(cool, warm, u_intensity) + camDir;
     
     sceneCol *= colorBase;
     

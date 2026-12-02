@@ -8,6 +8,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_peak;
 uniform float u_darkGlow;
 
@@ -15,6 +16,16 @@ uniform float u_darkGlow;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -83,14 +94,16 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	float swing = sin(local_t) * g5;
 	
-    vec2 look = u_orient + swing; 
+    vec2 look = u_orient + swing + camDir.xy; 
     
     // ro 與 rd
-    vec3 ro = vec3(g3(), g5, local_t) + swing;
-    vec3 dir = vec3(uv + look * g1(), g5) + swing;
-    vec3 rd = normalize(dir + g5) + swing; 
+    vec3 ro = vec3(g3(), g5, local_t) + swing + camDir;
+    vec3 dir = vec3(uv + look * g1(), g5) + swing + camDir;
+    vec3 rd = normalize(dir + g5) + swing + camDir; 
     rd.xy *= rot(look.x * g4) + swing;
 
     float t = g3() + swing;

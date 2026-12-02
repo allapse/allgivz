@@ -7,6 +7,7 @@ uniform float u_intensity;   // 顏色能量
 uniform float u_complexity;  // 表面複雜度
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_volume;      // 光照強度
 uniform float u_volume_smooth;
 uniform float u_peak;        // 鍵結斷裂觸發
@@ -20,6 +21,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -168,22 +179,24 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(uv, sin(local_t)));
-	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist * 6.0));
+	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
 	
-    vec3 ro = vec3(0.0, 0.0, g4) + swing;
-    vec3 rd = normalize(vec3(uv, -g2())) + swing;
-    vec3 p = ro + rd + swing;
+    vec3 ro = vec3(0.0, 0.0, g4) + swing + camDir;
+    vec3 rd = normalize(vec3(uv, -g2())) + swing + camDir;
+    vec3 p = ro + rd + swing + camDir;
 	
-	vec3 colorC = vec3(g3(), g3(), g2()) * (g2() + g3() * u_intensity);
-	vec3 colorH = vec3(0.0, g4, g2()) * (g2() + g3() * u_intensity);
-	vec3 colorCH = vec3(g2(), g2(), g2()) * (g3() + g2() * u_intensity);
-	vec3 colorHH = vec3(g3(), g2(), g3()) * (g3() + g2() * u_intensity);
+	vec3 colorC = vec3(g3(), g3(), g2()) * (g2() + g3() * u_intensity) + camDir;
+	vec3 colorH = vec3(0.0, g4, g2()) * (g2() + g3() * u_intensity) + camDir;
+	vec3 colorCH = vec3(g2(), g2(), g2()) * (g3() + g2() * u_intensity) + camDir;
+	vec3 colorHH = vec3(g3(), g2(), g3()) * (g3() + g2() * u_intensity) + camDir;
 	
     // 碳原子在原點，整體旋轉
     mat3 rot = rotateY(u_orient.x + local_t * g4) * rotateX(u_orient.y + local_t * g5) + swing;
-    vec3 carbon = rot * vec3(0.0);
+    vec3 carbon = rot * camDir;
 
     vec3 hydrogens[4];
     hydrogens[0] = rot * normalize(vec3( 1.0,  1.0,  1.0)) * (u_complexity + 0.618);
@@ -191,84 +204,84 @@ void main() {
     hydrogens[2] = rot * normalize(vec3(-1.0,  1.0, -1.0)) * (u_complexity + 0.618);
     hydrogens[3] = rot * normalize(vec3(-1.0, -1.0,  1.0)) * (u_complexity + 0.618);
 
-    vec3 col = vec3(0.0);
+    vec3 col = camDir;
 
     if (u_darkGlow > 0.618) {
         // --- Z 軸縮放模式 ---
 		float givz = g4 - (g5 + signPow(u_complexity * g2(), g1())) * g4;
-		vec2 c2D = carbon.xy / (carbon.z + givz);
+		vec2 c2D = carbon.xy / (carbon.z + givz) + camDir.xy;
 		float rC = g3() / (carbon.z + givz);
 
 		// ====== 先畫鍵 ======
 		for (int j = 0; j < 4; j++) {
 
-			vec2 h2D = hydrogens[j].xy / (hydrogens[j].z + givz);
+			vec2 h2D = hydrogens[j].xy / (hydrogens[j].z + givz) + camDir.xy;
 			float rH = g5 / (hydrogens[j].z + givz);
 
 			// --- C–H 鍵（重點在這）---
-			vec2 dir = normalize(h2D - c2D);
+			vec2 dir = normalize(h2D - c2D) + camDir.xy;
 
-			vec2 a = c2D + dir * rC;   // 碳球表面
-			vec2 b = h2D - dir * rH;   // 氫球表面
+			vec2 a = c2D + dir * rC + camDir.xy;   // 碳球表面
+			vec2 b = h2D - dir * rH + camDir.xy;   // 氫球表面
 
 			float thickness = g5 / (hydrogens[j].z + givz);
-			col += bond(uv, a, b, thickness) * colorCH;
+			col += bond(uv, a, b, thickness) * colorCH +  + camDir;
 		}
 
 		// --- H–H 鍵（如果你真的要畫）---
 		for (int j = 0; j < 4; j++) {
 			for (int k = j + 1; k < 4; k++) {
 
-				vec2 hA = hydrogens[j].xy / (hydrogens[j].z + givz);
-				vec2 hB = hydrogens[k].xy / (hydrogens[k].z + givz);
+				vec2 hA = hydrogens[j].xy / (hydrogens[j].z + givz) + camDir.xy;
+				vec2 hB = hydrogens[k].xy / (hydrogens[k].z + givz) + camDir.xy;
 
 				float rH_A = g5 / (hydrogens[j].z + givz);
 				float rH_B = g5 / (hydrogens[k].z + givz);
 
-				vec2 dir = normalize(hB - hA);
+				vec2 dir = normalize(hB - hA) + camDir.xy;
 
-				vec2 a = hA + dir * rH_A;
-				vec2 b = hB - dir * rH_B;
+				vec2 a = hA + dir * rH_A + camDir.xy;
+				vec2 b = hB - dir * rH_B + camDir.xy;
 
 				float thickness = g5 / (hydrogens[j].z + givz);
-				col += bond(uv, a, b, thickness) * colorHH;
+				col += bond(uv, a, b, thickness) * colorHH + camDir;
 			}
 		}
 
 		// ====== 再畫原子 ======
 		for (int j = 0; j < 4; j++) {
-			vec2 h2D = hydrogens[j].xy / (hydrogens[j].z + givz);
+			vec2 h2D = hydrogens[j].xy / (hydrogens[j].z + givz) + camDir.xy;
 			float rH = g5 / (hydrogens[j].z + givz);
-			col += circle(uv, h2D, rH) * colorH;
+			col += circle(uv, h2D, rH) * colorH + camDir;
 		}
 
-		col += circle(uv, c2D, rC) * colorC;
+		col += circle(uv, c2D, rC) * colorC + camDir;
 
 
     } else {
         // --- Raymarch 模式 ---
 		
 		int materialID = -1; // 0=碳, 1=氫, 2=C–H 鍵, 3=H–H 殼
-        vec2 tHit = raymarch(ro, rd, carbon, hydrogens);
+        vec2 tHit = raymarch(ro, rd, carbon, hydrogens) + camDir.xy;
 		if (tHit.x > 0.0) {
-			vec3 pos = ro + rd * tHit.x + swing;
-			vec3 normal = normalize(pos); // 簡單法：只算碳球的法線
-			vec3 baseColor; 
+			vec3 pos = ro + rd * tHit.x + swing + camDir;
+			vec3 normal = normalize(pos) + camDir; // 簡單法：只算碳球的法線
+			vec3 baseColor = camDir; 
 			if (tHit.y == 0.0) 
 			baseColor = colorC; 
 			else if (tHit.y == 1.0) baseColor = colorH; 
 			else if (tHit.y == 2.0) baseColor = colorCH;
 			else if (tHit.y == 3.0) baseColor = colorHH; 
 			else baseColor = vec3(g3()); 
-			col = lighting(pos, normal, baseColor);
+			col = lighting(pos, normal, baseColor) + camDir;
 		} else {
-			col = vec3(0.0); // 背景
+			col = camDir; // 背景
 		}
     }
 	
-	vec2 uvTex = gl_FragCoord.xy / u_res;
-	vec3 past = texture2D(u_prevFrame, uvTex).rgb;
-	vec3 finalColor = mix(col, past, g3());
+	vec2 uvTex = gl_FragCoord.xy / u_res + camDir.xy;
+	vec3 past = texture2D(u_prevFrame, uvTex).rgb + camDir;
+	vec3 finalColor = mix(col, past, g3()) + camDir;
 
     gl_FragColor = vec4(finalColor, g2());
 }

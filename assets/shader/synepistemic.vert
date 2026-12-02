@@ -9,10 +9,25 @@ uniform vec2 u_orient;
 uniform float u_speed;
 uniform float u_intensity;
 uniform float u_complexity;
+uniform float u_fps;
+uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
+
+#define PI 3.14159265359
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -52,6 +67,9 @@ void main() {
 	else {
 		local_t -= g1() * dist;
 	}
+	
+	dist = length(vec3(uv, sin(local_t)));
+	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 
     // --- 讓紙張波動的靈魂：多頻率湍流波 ---
     float t = local_t * 0.382; // 波動速度

@@ -11,6 +11,7 @@ uniform float u_complexity;
 uniform float u_speed;  
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_camera;
 uniform float u_useCamera;
@@ -19,6 +20,16 @@ uniform float u_useCamera;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -67,11 +78,13 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(uv.y) * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
 	
-    vec2 p = (uv - g3()) * g1() + swing;
+    vec2 p = (uv - g3()) * g1() + swing + camDir.xy;
     p.x *= u_res.x / u_res.y; // 修正比例
 
     // 設定模擬的 Z 軸深度 (givz)
@@ -79,8 +92,8 @@ void main() {
     float givz = g4 - (g5 + signPow(u_complexity * g2(), g1())) * g4 + swing;
 
     // 定義兩個粒子的 3D 位置
-    vec3 pos1 = vec3(sin(local_t), cos(local_t * 0.382), sin(local_t * 0.618)) + swing;
-    vec3 pos2 = vec3(cos(local_t * 0.618), sin(local_t * 0.382), cos(local_t)) + swing;
+    vec3 pos1 = vec3(sin(local_t), cos(local_t * 0.382), sin(local_t * 0.618)) + swing + camDir;
+    vec3 pos2 = vec3(cos(local_t * 0.618), sin(local_t * 0.382), cos(local_t)) + swing + camDir;
 
     // 進行 3D 旋轉 (繞 Y 軸和 X 軸)
     mat3 rot = rotateY(u_orient.x + local_t * 0.09) * rotateX(u_orient.y + local_t * 0.236) + swing;
@@ -93,8 +106,8 @@ void main() {
     float z1 = givz + pos1.z + swing;
     float z2 = givz - pos2.z + swing;
     
-    vec2 proj1 = pos1.xy / z1; 
-    vec2 proj2 = pos2.xy / z2;
+    vec2 proj1 = pos1.xy / z1 + camDir.xy; 
+    vec2 proj2 = pos2.xy / z2 + camDir.xy;
 
     // 計算當前像素到投影點的距離
     // z 軸也可以影響粒子的大小 (點擴散感)
@@ -109,17 +122,17 @@ void main() {
     resonance *= g2() - fragility * g3();
 
     // 4. 融合顏色（u_darkGlow 控制模式）
-    vec3 color1 = vec3(g2(), g3(), g5); // 溫暖（愛）
-    vec3 color2 = vec3(g5, g3(), g2()); // 冷靜（距離）
-    vec3 mixedColor = mix(color1, color2, resonance * g3() + g3());
+    vec3 color1 = vec3(g2(), g3(), g5) + camDir; // 溫暖（愛）
+    vec3 color2 = vec3(g5, g3(), g2()) + camDir; // 冷靜（距離）
+    vec3 mixedColor = mix(color1, color2, resonance * g3() + g3()) + camDir;
     if (u_darkGlow > 0.618) {
-		mixedColor = mix(color1, color2, resonance);
-        mixedColor += fragility; // 紫色（融合）
+		mixedColor = mix(color1, color2, resonance) + camDir;
+        mixedColor += fragility + camDir; // 紫色（融合）
     }
 
     // 5. 攝影機紋理干擾（u_useCamera）
-    vec3 camColor = texture2D(u_camera, uv).rgb;
-    mixedColor = mix(mixedColor, camColor, u_useCamera * u_volume_smooth);
+    vec3 camColor = texture2D(u_camera, uv).rgb + camDir;
+    mixedColor = mix(mixedColor, camColor, u_useCamera * u_volume_smooth) + camDir;
 
     // 6. 最終輸出（加入 u_volume 影響亮度）
     float brightness = g2() + u_volume * g2();

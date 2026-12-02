@@ -10,6 +10,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_camera;
 uniform float u_useCamera;
@@ -22,6 +23,16 @@ varying float v_z;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -51,13 +62,15 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(uv.y) * 0.618);
 
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
 	
-    vec2 warped = uv;
-    warped.x += (g3() + g2() * u_speed) * sin(local_t * 0.3 + uv.y * g4 + v_z * g2()) + swing;
-    warped.y += (g2() + g3() * u_complexity) * cos(local_t * 0.7 + uv.x * g1() + v_z * g3()) + swing;
+    vec2 warped = uv + camDir.xy;
+    warped.x += (g3() + g2() * u_speed) * sin(local_t * 0.3 + uv.y * g4 + v_z * g2()) + swing + camDir.x;
+    warped.y += (g2() + g3() * u_complexity) * cos(local_t * 0.7 + uv.x * g1() + v_z * g3()) + swing + camDir.y;
 
     float angle = atan(warped.y, warped.x) + swing;
     float radius = length(warped) + swing;
@@ -92,23 +105,23 @@ void main() {
         g3() + g2() * sin(angle + local_t),
         g3() + g3() * cos(angle - local_t),
         g2() + g3() * sin(radius * g1() - local_t)
-    );
+    ) + camDir;
 	
-	vec3 finalCol;
-	vec3 past = texture2D(u_prevFrame, v_uv).rgb;
+	vec3 finalCol = camDir;
+	vec3 past = texture2D(u_prevFrame, v_uv).rgb + camDir;
 	
 	float bright = 0.382 + g3();
 	
 	if(u_darkGlow > 0.618) {
-		vec3 depthColor = mix(vec3(g5,g3(),g2()), vec3(g2(),g3(),g5), radius);
-		finalCol = vec3(baseColor * depthColor / (color + g5));
-		finalCol = mix(finalCol, past, g2() * u_speed);
+		vec3 depthColor = mix(vec3(g5,g3(),g2()), vec3(g2(),g3(),g5), radius) + camDir;
+		finalCol = vec3(baseColor * depthColor / (color + g5)) + camDir;
+		finalCol = mix(finalCol, past, g2() * u_speed) + camDir;
 		bright = g2();
 	}
 	else {
-		vec3 nebulaColor = mix(vec3(g3(),g5,g2()), vec3(g3(),g5,g2()), fractal);
-		finalCol = vec3(baseColor * nebulaColor / (color + 0.1));
-		finalCol = mix(finalCol, past, g3() * u_speed);
+		vec3 nebulaColor = mix(vec3(g3(),g5,g2()), vec3(g3(),g5,g2()), fractal) + camDir;
+		finalCol = vec3(baseColor * nebulaColor / (color + 0.1)) + camDir;
+		finalCol = mix(finalCol, past, g3() * u_speed) + camDir;
 	}
 
     gl_FragColor = vec4(finalCol, bright);

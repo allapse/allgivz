@@ -10,6 +10,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_prevFrame;
 
@@ -17,6 +18,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -60,20 +71,22 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	float swing = sin(local_t + dist) * g5;
     
     // 視角旋轉：使用 u_orient.x 進行全平面旋轉
     uv *= rot(u_orient.x * 3.14159);
     
     // 視角位移：使用 u_orient.y 進行上下位移
-    uv.y += u_orient.y;
+    uv.y += u_orient.y + camDir.y;
 
     float distToCenter = length(vec3(uv, swing));
     
     // --- 2. 空間扭曲層 (Warping Layer) ---
     // 衝擊波現在會隨著你的視角轉動而同步位移
     float shock = g5 + sin(distToCenter * g1() * g4 - local_t) * u_volume_smooth + swing;
-    uv += normalize(uv) * shock; 
+    uv += normalize(uv) * shock + camDir.xy; 
     
     // --- 3. 物理場與粒子參數 ---
     float gravity = -g3() + swing;
@@ -117,7 +130,7 @@ void main() {
 
     // --- 5. 最終光效 ---
     // 能量中心會隨著 uv 中心移動
-    finalCol += vec3(g5, 0.0, g3()) * (g3() / (distToCenter + g2())) * u_volume_smooth;
+    finalCol += vec3(g5, 0.0, g3()) * (g3() / (distToCenter + g2())) * u_volume_smooth + camDir;
     
     // 增加邊緣整體的質感與環境光
     finalCol *= (g3() + g5 * sin(local_t * g2() * g4 / g5));

@@ -9,6 +9,7 @@ uniform vec2 u_orient;
 uniform float u_speed;
 uniform float u_intensity;
 uniform float u_complexity;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 
 float signPow(float val, float pt){
@@ -17,6 +18,16 @@ float signPow(float val, float pt){
 
 float g2() {
 	return signPow(0.618, 0.0 + (u_speed - 0.5) * 0.618);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g1() {
@@ -53,24 +64,26 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(v_centered_uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(v_centered_uv.y) * 0.618);
 
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
     // --- 讓紙張波動的靈魂：多頻率湍流波 ---
     float t = local_t * 0.382; // 波動速度
-    float z = 0.0;
+    float z = camDir.z;
     
     // 用三個不同方向的波疊加，創造非線性的「紙張揉動感」
-    vec2 p = uv * g4; 
-    z += sin(p.x + t) * 0.146;
-    z += cos(p.y + t * 0.618) * 0.146;
-    z += sin((p.x + p.y) * g3() + t * 1.618) * 0.146;
+    vec2 p = uv * g4 + camDir.xy; 
+    z += sin(p.x + t) * 0.146 + camDir.x;
+    z += cos(p.y + t * 0.618) * 0.146 + camDir.y;
+    z += sin((p.x + p.y) * g3() + t * 1.618) * 0.146 + camDir.z;
     
     // 加上音量的張力：音量大時，紙張抖動劇烈
     z *= (g2() - u_volume_smooth * g4);
     
     // 保留中心隆起感，但讓邊緣也有波動
-    v_z = z; 
+    v_z = z + camDir.z; 
 
     // 建立 3D 位置
-    vec3 pos = vec3(position.xy, v_z);
+    vec3 pos = vec3(position.xy, v_z) + camDir;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
 }

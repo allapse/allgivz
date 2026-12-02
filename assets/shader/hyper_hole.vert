@@ -10,6 +10,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform sampler2D u_camera; // 準備接入相機
 uniform float u_useCamera;
 uniform float u_darkGlow;      // 暗部輝光強度 (0~1)
@@ -24,6 +25,16 @@ varying float vMode; // 傳遞開關狀態
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -46,6 +57,8 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(u_res.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(u_res.y) * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	float dist = length(uv);
 	float local_t = u_time;
 	if (u_darkGlow < 0.618) {
@@ -55,7 +68,7 @@ void main() {
 		local_t -= g1() * dist;
 	}
 	
-	dist = length(vec3(uv, sin(local_t)));
+	dist = length(vec3(uv, sin(local_t)) + camDir);
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
 
@@ -83,31 +96,31 @@ void main() {
     float finalAngle = baseAngle + orbit + chaos + swing;
 
     // 4. 座標構建
-    vec3 p;
-    p.x = cos(finalAngle) * currentRadius / (g3() + length(p.xyz)) + swing;
-    p.y = sin(finalAngle) * currentRadius / (g3() + length(p.xyz)) - swing;
+    vec3 p = camDir;
+    p.x = cos(finalAngle) * currentRadius / (g3() + length(p.xyz)) + swing + camDir.x;
+    p.y = sin(finalAngle) * currentRadius / (g3() + length(p.xyz)) - swing + camDir.y;
     
     // 5. Z 軸震盪：保底微動
     float bpmSync = local_t * 0.146 * (u_bpm / 47.0) * g1() + swing;
 	float wave = sin((currentRadius - g2() * cos(s1 - s2 - s3)) * u_peak) + swing;
     float thickness = (signPow(s3, g1()) - g3() * s1) * currentRadius * (g3() + s2) + swing;
-    p.z = thickness + wave;// + sin(dot(p.xyz, vec3(1.0)) * (1.0 - u_speed)) + swing;
+    p.z = thickness + wave;// + sin(dot(p.xyz, vec3(1.0)) * (1.0 - u_speed)) + swing + camDir.z;
 
     // 6. 傾斜 45 度
     float rad = g2() + swing;
     float c = cos(rad); float s = sin(rad) + swing;
     float oldY = p.y + swing;
-    p.y = oldY * c - p.z * s - g3() + swing;
-    p.z = oldY * s + p.z * c + swing;
+    p.y = oldY * c - p.z * s - g3() + swing + camDir.y;
+    p.z = oldY * s + p.z * c + swing + camDir.z;
 
     // 7. 假透視 (Z=1 相機)
-    p.z -= g3() + swing;
+    p.z -= g3() + swing + camDir.z;
     float perspective = g1() / (g1() - p.z) + swing;
-    p.xy *= perspective + swing;
+    p.xy *= perspective + swing + camDir.xy;
 
     // --- 準備 UV 用於採樣相機 ---
     // 將 p.xy 的 (-1~1) 映射到 (0~1)
-    vUv = p.xy * g3() + g2();
+    vUv = p.xy * g3() + g2() + camDir.xy;
 
     vDist = currentRadius;
     // 讓 Alpha 隨時間產生一點隨機抖動，偽造出虛無的閃爍感
@@ -115,12 +128,12 @@ void main() {
     
     // 6. 顏色模式切換 (u_darkGlow)
     // 模式 0: 冷色調藍色 | 模式 1: 熾熱橙紅色
-    vec3 color0 = mix(vec3(0.0, g3() * s1, g2() * s2), vec3(g5, g3(), g2() * s3), u_speed * g2());
-    vec3 color1 = mix(vec3(g3() * s3, g5 * s1, 0.0), vec3(g2() * s2, g3(), g5), u_speed);
+    vec3 color0 = mix(vec3(0.0, g3() * s1, g2() * s2), vec3(g5, g3(), g2() * s3), u_speed * g2()) + camDir;
+    vec3 color1 = mix(vec3(g3() * s3, g5 * s1, 0.0), vec3(g2() * s2, g3(), g5), u_speed) + camDir;
 	
-    vColor = mix(color0, color1, u_darkGlow);
+    vColor = mix(color0, color1, u_darkGlow) + camDir;
 	
-	vec3 offsetPos = p;
+	vec3 offsetPos = p + camDir;
 	offsetPos.x /= aspect;
     gl_Position = vec4(offsetPos.x, offsetPos.y, 0.0, g2() + g3());
     

@@ -11,6 +11,7 @@ uniform float u_complexity;    // 控制形狀/網格密度
 uniform float u_speed;         // 控制時間流速
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_prevFrame;
 
@@ -18,6 +19,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -55,16 +66,18 @@ void main() {
     uv += (hash(uv + local_t) - g3()) * vibration; // 隨機震盪
     uv *= 1.0 - vibration; // 瞬間縮放
 	
-	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
+	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618) + camDir.x;
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
+	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
 	
 	dist = length(vec3(uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
     
     // 陀螺儀重心偏移
-    vec2 drift = u_orient * g3() + swing;
-    vec2 p = uv - drift + swing;
+    vec2 drift = u_orient * g3() + swing + camDir.xy;
+    vec2 p = uv - drift + swing + camDir.xy;
     float d = length(p) + swing;
 
     // --- SPEED 控制時間 ---
@@ -87,8 +100,8 @@ void main() {
 	float spiral = sin(d * g4 - local_t * g1()) * u_complexity + swing;
 	p += (p / d) * spiral * g3() + swing; 
 
-	vec2 g_id = floor(p * gridFactor);
-    vec2 g_uv = fract(p * gridFactor) - g3();
+	vec2 g_id = floor(p * gridFactor) + camDir.xy;
+    vec2 g_uv = fract(p * gridFactor) - g3() + camDir.xy;
 	float distortion = sin(local_t * u_speed + d * g4) * u_peak + swing;
 	p += (g_uv * distortion * u_intensity) + swing;
 	
@@ -103,12 +116,12 @@ void main() {
     
     // --- INTENSITY 控制顏色 ---
     // 從青藍色 (Low) 到 亮橘紅色 (High)
-    vec3 colA = vec3(0.0, g3(), g2()); // 冷
-    vec3 colB = vec3(g2(), g3(), 0.0); // 熱
-    vec3 baseCol = mix(colA, colB, u_intensity);
+    vec3 colA = vec3(0.0, g3(), g2()) + camDir; // 冷
+    vec3 colB = vec3(g2(), g3(), 0.0) + camDir; // 熱
+    vec3 baseCol = mix(colA, colB, u_intensity) + camDir;
     
     // 最終色彩計算
-    vec3 finalCol;
+    vec3 finalCol = camDir;
     if (u_darkGlow > 0.5) {
         // --- 亮模式修正：強化侵蝕刻痕 ---
     

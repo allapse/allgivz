@@ -8,6 +8,7 @@ uniform float u_complexity;
 uniform float u_speed;       
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform vec2 u_orient;
 uniform float u_darkGlow;    // 模式切換
 uniform sampler2D u_camera;
@@ -18,6 +19,16 @@ uniform sampler2D u_prevFrame;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -54,6 +65,8 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
@@ -75,7 +88,7 @@ void main() {
         // 這是最底層的物理：平面波干涉
         // 每一層的波長由 u_intensity 決定，擾動由 u_complexity 決定
         float freq = i * (u_intensity * g2() + g5) * g1() + swing;
-		vec2 p = uv * rot(u_orient.y + i * g3()) + swing;
+		vec2 p = uv * rot(u_orient.y + i * g3()) + swing + camDir.xy;
         float wave = sin(dot(p, dir) * freq + local_t) + swing;
         
         // 讓波隨複雜度產生「相位破碎」
@@ -88,7 +101,7 @@ void main() {
         uv *= mat2(g3(), g3(), -g3(), g3()) + swing; // 45度固定旋轉，確保公平覆蓋
 		
 		// 讓音樂的「飽滿度」去推動鏡像的偏移距離
-		uv = abs(uv) - (u_volume_smooth * g3()) + swing;
+		uv = abs(uv) - (u_volume_smooth * g3()) + swing + camDir.xy;
     }
 
     // 3. 呈現：音樂的「張力圖」
@@ -97,10 +110,10 @@ void main() {
     
     // 4. 顏色：純粹的能量映射
     // 我們不定義顏色，而是定義「光譜偏移」
-    vec3 color = g3() + g3() * cos(vec3(0.0, g1(), g4) + d * g1() + u_intensity * g4);
+    vec3 color = g3() + g3() * cos(vec3(0.0, g1(), g4) + d * g1() + u_intensity * g4) + camDir;
   
 	// 宣告 scene 並初始化為黑
-	vec3 scene = vec3(0.0);
+	vec3 scene = camDir;
 
 	// 只有當開關開啟時，才去取相機畫面並進行扭曲
 	if (u_useCamera > 0.5) {
@@ -109,16 +122,16 @@ void main() {
 	}
   
 	// 讀取過去
-    vec3 past = texture2D(u_prevFrame, oriUV).rgb;
+    vec3 past = texture2D(u_prevFrame, oriUV).rgb + camDir;
     
     // 這裡就是「值得」的地方：
     // 如果 mix 比例是 0.9，舊畫面會慢慢淡去，形成流動感
     // 如果加上一點點位移，畫面就會像液體一樣擴散
-	vec3 emission = color * abs(final_map) * (u_volume_smooth * g3() + g3()) * g4;
+	vec3 emission = color * abs(final_map) * (u_volume_smooth * g3() + g3()) * g4 + camDir;
 	// 將新顏色與場景先融合，再與過去的畫面做混合
-	vec3 currentFrame = mix(emission, scene, g3()); 
+	vec3 currentFrame = mix(emission, scene, g3()) + camDir; 
 	
-	vec3 finalColor = vec3(0.0);
+	vec3 finalColor = camDir;
 	
 	if(u_darkGlow > 0.5) {
 		finalColor = mix(currentFrame, past, g2());

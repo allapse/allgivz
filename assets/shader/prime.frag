@@ -11,6 +11,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_darkGlow;
 uniform sampler2D u_camera;
 uniform float u_useCamera;
@@ -24,6 +25,16 @@ varying float v_z;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -88,6 +99,8 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + abs(uv.y) * 0.618);
 	
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(v_centered_uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
@@ -96,7 +109,7 @@ void main() {
     float shake = u_peak * g5;
     p.yz *= rot(u_orient.y * 1.618 + local_t * 0.0557 + shake);
     p.xz *= rot(u_orient.x * 1.618 + local_t * 0.0344);
-	p.z += v_z;
+	p.z += v_z + camDir.z;
 	
 	params[0] = u_volume;
 	params[1] = u_volume_smooth;
@@ -121,21 +134,21 @@ void main() {
     }
 
     // 視覺化：亮區代表「覆蓋」，暗區代表「未覆蓋」
-    vec3 color = vec3(g3() + g3() * sin(waveSum), g3() + g3() * cos(waveSum), g3() + g3() * sin(waveSum * g3()));
+    vec3 color = vec3(g3() + g3() * sin(waveSum), g3() + g3() * cos(waveSum), g3() + g3() * sin(waveSum * g3())) + camDir;
     if (u_darkGlow > 0.618) {
-        color = vec3(waveSum * (g3() + g5), waveSum * g3(), waveSum);
+        color /= vec3(waveSum * (g3() + g5), waveSum * g3(), waveSum) + camDir;
     } else {
-        color = vec3(abs(waveSum));
+        color /= vec3(abs(waveSum)) + camDir;
     }
 
     // 如果使用 camera，混合輸入影像
     if (u_useCamera > 0.618) {
-        vec3 cam = texture2D(u_camera, uv).rgb;
-        color = mix(color, cam, g3());
+        vec3 cam = texture2D(u_camera, uv).rgb + camDir;
+        color = mix(color, cam, g3()) + camDir;
     }
 	
-	vec3 past = texture2D(u_prevFrame, uv).rgb;
-    color = mix(color, past, g3() + pow(u_speed, g1()) * g3()); 
+	vec3 past = texture2D(u_prevFrame, uv).rgb + camDir;
+    color = mix(color, past, g3() + pow(u_speed, g1()) * g3()) + camDir; 
 
     gl_FragColor = vec4(color, g2());
 }

@@ -9,6 +9,7 @@ uniform float u_complexity;
 uniform float u_speed;       
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform vec2 u_orient;
 uniform float u_darkGlow;    // 模式切換
 uniform sampler2D u_camera;
@@ -18,6 +19,16 @@ uniform float u_useCamera;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -57,6 +68,8 @@ void main() {
 	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
     
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
 	dist = length(vec3(uv, sin(local_t)));
 	local_t = u_time * (1.0 + 0.09 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	float swing = sin(local_t + dist) * g5;
@@ -76,10 +89,10 @@ void main() {
 
 		if(u_darkGlow < 0.5) {
 			// 保護措施：防止 dot(uv, uv) 趨近於 0 導致的畫面瞬間噴發
-			uv = abs(uv) / (dot(uv, uv) + g5) - (p1.xy / p2.xy);
+			uv = abs(uv) / (dot(uv, uv) + g5) - (p1.xy / p2.xy) + camDir.xy;
 		}
 		else {
-			uv = abs(uv) / (dot(uv, uv)) - (p1.xy / p2.xy);
+			uv = abs(uv) / (dot(uv, uv)) - (p1.xy / p2.xy) +  + camDir.xy;
 		}
 		
 		uv *= rot(local_t * 0.382 + i * g1() + u_orient.x);
@@ -93,18 +106,18 @@ void main() {
     float shade = fract(orbit * g3() + local_t * 0.382) + swing;
     
     // 4. 顏色：不再用預設顏色，讓質數向量 p1, p2 決定色彩通道
-    vec3 color = sin(p1 * orbit * g3() + u_intensity * g4) * g3() + g3();
+    vec3 color = sin(p1 * orbit * g3() + u_intensity * g4) * g3() + g3() + camDir;
     color *= shade;
 
 	// 宣告 scene 並初始化為黑
-	vec3 cam = vec3(0.0);
+	vec3 cam = camDir;
 
 	// 只有當開關開啟時，才去取相機畫面並進行扭曲
 	if (u_useCamera > 0.5) {
 		cam = texture2D(u_camera, oriUV + uv * g5).rgb;
 	}
 
-    vec3 finalColor = mix(color, cam, u_intensity);
+    vec3 finalColor = mix(color, cam, u_intensity) + camDir;
     
     // 5. 強度修正：讓 Peak 決定最後的「數學清晰度」
     finalColor += (g2() - smoothstep(0.0, g5, abs(shade - g3()))) * u_peak;

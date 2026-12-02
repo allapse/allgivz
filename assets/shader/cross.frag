@@ -12,6 +12,7 @@ uniform float u_complexity;
 uniform float u_speed;
 uniform float u_fps;
 uniform float u_bpm;
+uniform float u_camIndex;
 uniform float u_left;
 uniform float u_right;
 uniform float u_darkGlow;
@@ -26,6 +27,16 @@ varying float v_z;
 
 float signPow(float val, float pt){
 	return sign(val) * pow(abs(val), pt);
+}
+
+vec3 getCamDir(float idx) {
+    int i = int(mod(floor(idx), 6.0));
+    if (i == 0) return vec3( 0.01,  0.0,  0.0);
+    if (i == 1) return vec3( 0.0,  0.0,  -0.01);
+    if (i == 2) return vec3( 0.0,  0.01,  0.0);
+    if (i == 3) return vec3( -0.01,  0.0,  0.0);
+    if (i == 4) return vec3( 0.0,  0.0, 0.01);
+    return             vec3( 0.0, -0.01,  0.0);
 }
 
 float g2() {
@@ -213,7 +224,9 @@ void main() {
     float g5 = signPow(0.618, 2.618 + abs(uv.y) * 0.618);
 	float g6 = signPow(0.618, 4.237 + dist * 0.618);
 	
-	float local_t = u_time * (1.0 + 0.146 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist * 6.0));
+	vec3 camDir = getCamDir(u_camIndex) * g5;
+	
+	float local_t = u_time * (1.0 + 0.146 * cos(u_time * 1.618 * PI * u_fps * u_bpm * dist));
 	
 	if (u_darkGlow > 0.618) {
 		local_t += g2() * dist;
@@ -222,32 +235,32 @@ void main() {
 		local_t -= g1() * dist;
 	}
 	
-	float timeswing = local_t * (1.0 + 0.1459 * cos(local_t * 1.618 * PI * u_fps * u_bpm * length(vec3(uv, v_z)) * 6.0));
-	float timeswing2 = local_t * (1.0 + 0.1459 * sin(local_t * 1.618 * PI * u_fps * u_bpm * length(vec3(uv, v_z)) * 6.0));
+	float timeswing = local_t * (1.0 + 0.1459 * cos(local_t * 1.618 * PI * u_fps * u_bpm * length(vec3(uv, v_z))));
+	float timeswing2 = local_t * (1.0 + 0.1459 * sin(local_t * 1.618 * PI * u_fps * u_bpm * length(vec3(uv, v_z))));
 	
 	if(abs(uv.x) > g3() && abs(uv.y) > g3() && length(uv) > g3())
 	timeswing = mix(timeswing, timeswing2, v_z);
 	
 	// singularity
-	uv = abs(uv) - sin(g5 + g2() * u_complexity) - cos(g5 + g2() * u_intensity);
+	uv = abs(uv) - sin(g5 + g2() * u_complexity) - cos(g5 + g2() * u_intensity) + camDir.xy;
 	uv *= rot2(g5 + g2() * u_complexity + timeswing * 0.09);
 	// freedom
-	uv = abs(uv) / (dot(uv, uv)) - (p1.xy / p2.xy);
+	uv = abs(uv) / (dot(uv, uv)) - (p1.xy / p2.xy) + camDir.xy;
 	// choice
 	uv *= mat2(g3(), g3(), -g3(), g3());
-	uv = abs(uv) - (u_volume_smooth * g3());
+	uv = abs(uv) - (u_volume_smooth * g3()) + camDir.xy;
 	
 	// possibility
-	vec2 warped = uv;
-    warped.x += (g3() + g3() * u_speed) * sin(timeswing * 0.382 + uv.y * g4 + v_z * g2());
-    warped.y += (g3() + g3() * u_complexity) * cos(timeswing * 0.618 + uv.x * g1() + v_z * g3());
+	vec2 warped = uv + camDir.xy;
+    warped.x += (g3() + g3() * u_speed) * sin(timeswing * 0.382 + uv.y * g4 + v_z * g2()) + camDir.x;
+    warped.y += (g3() + g3() * u_complexity) * cos(timeswing * 0.618 + uv.x * g1() + v_z * g3()) + camDir.y;
 	
 	if(u_darkGlow > 0.5) {
 		warped.x /= (g3() + g3() * u_speed) * sin(timeswing * 0.382 + uv.y * g4 + v_z * g2());
 		warped.y /= (g3() + g3() * u_complexity) * cos(timeswing * 0.618 + uv.x * g1() + v_z * g3());
 	}
 	
-    vec2 pos = warped * 17.95;
+    vec2 pos = warped * 17.95 + camDir.xy;
 	
 	float punch = signPow(g5 + g2() * u_intensity * u_complexity * u_speed * u_peak, g4);
 	float freeze = signPow(g2() - (u_intensity + u_complexity + u_speed + u_peak) / g4, g4);
@@ -273,12 +286,12 @@ void main() {
     pos *= mat2(cos(rot), -sin(rot), sin(rot), cos(rot));
 	
 	// coupling
-	vec2 cq = vec2(0.0);
-    cq.x = signPow(fbm(uv + 0.09 * timeswing), g1());
-    cq.y = signPow(fbm(uv + vec2(g2())), g1());
-    vec2 cr = vec2(0.0);
-    cr.x = signPow(fbm(uv + g2() * cq + vec2(g1(), 11.09) + 0.1459 * timeswing), g1());
-    cr.y = signPow(fbm(uv + g2() * cq + vec2(6.856, 2.618) + 0.09 * timeswing), g1());
+	vec2 cq = camDir.xy;
+    cq.x = signPow(fbm(uv + 0.09 * timeswing), g1()) + camDir.x;
+    cq.y = signPow(fbm(uv + vec2(g2())), g1()) + camDir.y;
+    vec2 cr = camDir.xy;
+    cr.x = signPow(fbm(uv + g2() * cq + vec2(g1(), 11.09) + 0.1459 * timeswing), g1()) + camDir.x;
+    cr.y = signPow(fbm(uv + g2() * cq + vec2(6.856, 2.618) + 0.09 * timeswing), g1()) + camDir.y;
 	
     float cf = signPow(fbm(uv + cr), g2());
 	
@@ -289,26 +302,26 @@ void main() {
 
     float motion = signPow(g3() + 0.382 * sin(timeswing + length(pos) * u_speed), 1.618);
 
-    vec3 baseColor   = vec3(0.146, 0.236, 0.382);
-    vec3 accentColor = vec3(g3(), g5, 0.382);
-    vec3 peakColor   = vec3(g3(), g3(), g5);
+    vec3 baseColor   = vec3(0.146, 0.236, 0.382) + camDir;
+    vec3 accentColor = vec3(g3(), g5, 0.382) + camDir;
+    vec3 peakColor   = vec3(g3(), g3(), g5) + camDir;
 
-    vec3 color = mix(baseColor, accentColor, wave);
-    color = mix(color, peakColor, (g5 + u_peak));
+    vec3 color = mix(baseColor, accentColor, wave) + camDir;
+    color = mix(color, peakColor, (g5 + u_peak)) + camDir;
 	
 	// regret
 	mat3 rrot = rotateY(u_orient.x + timeswing * 0.382) * rotateX(u_orient.y + timeswing * 0.236);
 	
-    color *= sym * motion * signPow(g3() + g3() * u_intensity, g1()) / (g5 + g2() * pattern) * stripes / (g5 + g2() * cf);
+    color *= sym * motion * signPow(g3() + g3() * u_intensity, g1()) / (g5 + g2() * pattern) * stripes / (g5 + g2() * cf) + camDir;
 	color *= rrot;
 	
 	// synapse
-	color += g5 * quantizeVec3(color, 17.95);
+	color += g5 * quantizeVec3(color, 17.95) +camDir;
 	
 	// love
 	float resonance = signPow(sin(cr.x * 11.09) * sin(cr.y * 17.95) * (g5 + g3() * u_intensity), g2());
 	
-	float swing = sin(timeswing * 1.618 * PI * u_fps * u_bpm * length(color) * 6.0);
+	float swing = sin(timeswing * 1.618 * PI * u_fps * u_bpm * length(color));
 	
 	float r = g5;
 	float sum = 0.0;
@@ -342,10 +355,10 @@ void main() {
 		sum += iwave(col, color, stripes, pattern);
     }
 	
-	vec3 finalColor = color * resonance;
+	vec3 finalColor = color * resonance + camDir;
 	
 	// HH
-	finalColor /= g3() + (g2() - smoothstep(0.0, g2(), sym)) * g3();
+	finalColor /= g3() + (g2() - smoothstep(0.0, g2(), sym)) * g3() + camDir;
 	
 	// water
 	float noise = signPow(sin(uv.x * g4 + timeswing) * cos(uv.y * 6.856 - timeswing), g1());
@@ -360,15 +373,15 @@ void main() {
 		0, 0,  s,  c
 	);
 	
-	vec3 leftCol = finalColor, rightCol = finalColor;
+	vec3 leftCol = finalColor, rightCol = finalColor + camDir;
 	
-	vec3 past = texture2D(u_prevFrame, uv).rgb;
+	vec3 past = texture2D(u_prevFrame, uv).rgb + camDir;
 	
 	// choice
-	past += vec3(sin(u_intensity), cos(u_speed), sin(u_complexity));
-	vec3 emission = color * abs(sym) * (u_volume_smooth * g3() + g3()) * g3();
-	vec3 currentFrame = mix(past, emission, g2()); 
-	finalColor = mix(currentFrame, past, g3() + g5 * freeze);
+	past += vec3(sin(u_intensity), cos(u_speed), sin(u_complexity)) + camDir;
+	vec3 emission = color * abs(sym) * (u_volume_smooth * g3() + g3()) * g3() + camDir;
+	vec3 currentFrame = mix(past, emission, g2()) + camDir; 
+	finalColor = mix(currentFrame, past, g3() + g5 * freeze) + camDir;
 	
 	float v_z_st = 0.0;
 	float lrpunch = 0.382 + (u_left - u_right) * 6.856 * punch;
@@ -406,9 +419,9 @@ void main() {
 	}
 	
 	float t = smoothstep(g3() - g3() * punch, g3() + g3() * punch, length(dist) * sin(timeswing));
-	finalColor = mix(leftCol, rightCol, t);
+	finalColor = mix(leftCol, rightCol, t) + camDir;
 	
-	finalColor = mix(finalColor, past, g2());
+	finalColor = mix(finalColor, past, g2()) + camDir;
 	
     r = length(vec3(v_uv * sin(timeswing), v_z * cos(timeswing)));
     float a = atan(v_uv.y * cos(timeswing), v_uv.x * sin(timeswing));
@@ -421,9 +434,9 @@ void main() {
     float core = smoothstep(g5, 0.0, r);
     float corePulse = g3() + g3() * sin(t * 6.856);
     
-    vec3 colBg = vec3(g3(), g5, g5);
-    vec3 colDissipation = vec3(g2(), g3(), g5) * pattern * (g2() - a * g3());
-    vec3 colWinner = vec3(1.0, g2(), g3()) * core * (g2() + corePulse * g3());
+    vec3 colBg = vec3(g3(), g5, g5) + camDir;
+    vec3 colDissipation = vec3(g2(), g3(), g5) * pattern * (g2() - a * g3()) + camDir;
+    vec3 colWinner = vec3(1.0, g2(), g3()) * core * (g2() + corePulse * g3()) + camDir;
 
     finalColor /= g1() + colBg + colDissipation + colWinner;
 
