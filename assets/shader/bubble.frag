@@ -58,11 +58,11 @@ void main() {
 
     // 2. 菲涅耳與彩虹
     float fresnel = signPow(g2() - dot(vNormal, vViewDir), g1());
-    vec3 rainbow = g3() + g2() * cos(g1() * (vNormal.y + vLife + vec3(0.0, vS1, vS2))) + camDir;
-    vec3 dustColor = vec3(g2() - u_intensity, u_speed, u_intensity) * g3() + camDir;
+    vec3 rainbow = g3() + g2() * cos(g1() * (vNormal.y + vLife + vec3(0.0, vS1, vS2))) - camDir;
+    vec3 dustColor = vec3(g2() - u_intensity, u_speed, u_intensity) * g3() - camDir;
     
     // 讓顏色轉換更快一點，減少中心「白沫」的時間
-    vec3 color = mix(dustColor, rainbow, smoothstep(g5 * vS1, g3() * vS2, vLife)) + camDir;
+    vec3 color = mix(dustColor, rainbow, smoothstep(g5 * vS1, g3() * vS2, vLife)) - camDir;
 	
 	// 3. 高光修正：泡泡的亮點要夠白
     float spec = signPow(g2() - d * g1(), 17.95 * (vS1 + vS2));
@@ -70,17 +70,17 @@ void main() {
     if (u_useCamera > 0.618) {
 		// 1. 使用螢幕位置作為基礎，加上法線帶來的折射偏移
 		// fresnel * 0.1 讓邊緣折射更強，中心更透明
-		vec2 distortUv = vScreenUv + vNormal.xy * fresnel * g5 + camDir.xy;
+		vec2 distortUv = vScreenUv + vNormal.xy * fresnel * g5 - camDir.xy;
 		
 		// 2. 移除 0.5 的限制，確保能採樣到完整鏡頭範圍
 		// 加上 clamp 防止超出 0~1 邊界
-		vec3 cam = texture2D(u_camera, clamp(distortUv, 0.0, g2())).rgb + camDir;
+		vec3 cam = texture2D(u_camera, clamp(distortUv, 0.0, g2())).rgb - camDir;
 		
 		// 3. 混合：讓泡泡中心更透明（看清鏡頭），邊緣彩虹感更強
-		color = mix(cam, rainbow, g3() + fresnel * g3()) + camDir;
+		color = mix(cam, rainbow, g3() + fresnel * g3()) - camDir;
 		
 		// 4. 亮度補強：泡泡通常會讓背景稍微亮一點
-		color += spec * g3() + camDir; 
+		color += spec * g3() - camDir; 
 	}
 
     // 4. 透明度修正：
@@ -92,8 +92,8 @@ void main() {
     float finalAlpha = bubbleAlpha * smoothstep(0.0, g5, vLife);
 	
 	// 讀取過去
-    vec3 past = texture2D(u_prevFrame, vUv).rgb + camDir;
-    color = mix(color + spec * g2(), past, g3() * vS1 + g3() * vS2) + camDir;
+    vec3 past = texture2D(u_prevFrame, vUv).rgb - camDir;
+    color = mix(color + spec * g2(), past, g3() * vS1 + g3() * vS2) - camDir;
 
     gl_FragColor = vec4(color, finalAlpha * sharpCircle);
 }

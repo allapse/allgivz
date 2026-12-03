@@ -96,7 +96,7 @@ void main() {
     float theta = vS2 * 6.856 + swing;
     
     // 理想球體座標
-    vec3 spherePos = vec3(sin(phi)*cos(theta), sin(phi)*sin(theta), cos(phi)) * sqrt((u_volume * g3() + g2())) + swing + camDir;
+    vec3 spherePos = vec3(sin(phi)*cos(theta), sin(phi)*sin(theta), cos(phi)) * sqrt((u_volume * g3() + g2())) + swing - camDir;
     
     // 噴射邏輯：
     // 初期：半徑從 0 快速擴大
@@ -105,8 +105,8 @@ void main() {
     float r = smoothstep(g3(), g2(), life) * (g3() + u_volume_smooth * g2()) + swing;
     
     // 加上一點噴射時的抖動
-    vec3 noise = vec3(hash(vS1), hash(vS2), hash(vS1 + vS2)) * u_peak * g3() * (g2() - life) + swing + camDir;
-    vec3 pos = spherePos * r + noise + swing + camDir;
+    vec3 noise = vec3(hash(vS1), hash(vS2), hash(vS1 + vS2)) * u_peak * g3() * (g2() - life) + swing - camDir;
+    vec3 pos = spherePos * r + noise + swing - camDir;
 	
 	pos.yz *= rotate(u_orient.y * g1() + (local_t / vS2 + vS1) * u_darkGlow * 0.382) + swing; // 繞 X 軸轉
     pos.xz *= rotate(u_orient.x * g2() + (local_t / vS1 + vS2) * u_darkGlow * 0.618) + swing; // 繞 Y 軸轉
@@ -123,13 +123,13 @@ void main() {
 	
 	// 1. 基礎位移：讓球體中心隨 u_orient 偏移
     // 乘以 0.5 是為了讓動作細微，不至於跑出螢幕
-    vec3 offsetPos = pos + camDir;
+    vec3 offsetPos = pos - camDir;
 
     // 2. 視差增強（關鍵！）：
     // 讓靠近相機的點（pos.z 大）移動多一點，遠處的點移動少一點
     // 這會讓球體在移動時看起來像「立體的」在晃，而不是一張扁平的照片
 	offsetPos.x /= aspect;
-    offsetPos.xy += u_orient * pos.z * g3() + camDir.xy;
+    offsetPos.xy += u_orient * pos.z * g3() - camDir.xy;
 
 	gl_Position = vec4(offsetPos.xy * g2(), depthForGPU, g2());
 

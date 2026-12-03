@@ -66,7 +66,7 @@ void main() {
     uv += (hash(uv + local_t) - g3()) * vibration; // 隨機震盪
     uv *= 1.0 - vibration; // 瞬間縮放
 	
-	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618) + camDir.x;
+	float g4 = signPow(0.618, -2.618 - abs(uv.x) * 0.618);
     float g5 = signPow(0.618, 2.618 + dist * 0.618);
 	
 	vec3 camDir = getCamDir(u_camIndex) * g5;
