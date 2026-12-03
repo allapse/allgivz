@@ -122,7 +122,7 @@ void main() {
     vec3 primes[7];
 
     float waveSum = 0.0;
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < int(g1() * g4); i++) {
 		if (i % 2 == 0) { 
 			params[2] = sin(local_t); 
 		} else { 

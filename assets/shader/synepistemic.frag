@@ -127,7 +127,7 @@ void main() {
 	float r = 0.07;
     for(int i=0; i<7; i++){
         vec2 base = vec2(-1.9 + float(i) * 0.7 + sin(freeze), 0.0) + camDir.xy;
-        color += vec3(drawBraille(pos, base, r, brailleCodes[i])) * pow(0.5 + 0.3 * u_volume_smooth / (0.1 + punch), 3.0) + camDir;
+        color += vec3(drawBraille(pos, base, r, brailleCodes[i])) * pow(0.5 + 0.3 * u_volume_smooth / (0.1 + punch), 3.0);
     }
 	
 	vec3 past = texture2D(u_prevFrame, v_uv).rgb + camDir;

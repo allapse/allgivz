@@ -98,7 +98,7 @@ void main() {
     float intensity = u_intensity * (g3() + vol * g2() + peak * g2());
 	
 	// 2. lift to 4D
-	vec4 v = vec4(p +  + camDir, givz);
+	vec4 v = vec4(p + camDir, givz);
 	
 	float a = t * 0.618 + vol;
 	float c = cos(a), s = sin(a); 
@@ -117,7 +117,7 @@ void main() {
 
 	float w = t * 0.618 + vol;
 	float field = sin(p.x * g4 + p.y * g1() + givz * g2() + w) + swing;
-	p += normalize(p) * field * g5 / (g2() + abs(sin(t + vol))) +  + camDir;
+	p += normalize(p) * field * g5 / (g2() + abs(sin(t + vol))) + camDir;
 
     
     // ─── 扭曲底層座標 ────────────────────────────────────────
@@ -128,12 +128,12 @@ void main() {
     float wave = sin(dist2 * g4 - t * g5 + vol * g1()) * g2() + g3() + swing;
     float swirl = sin(angle * g4 + t + vol * g1()) * g5 * u_complexity + swing;
     
-    p += vec3(cos(angle + t * 0.382), sin(angle - t * 0.618), cos(angle + t * 0.382)) * dist2 * 0.09 * vol +  + camDir;
+    p += vec3(cos(angle + t * 0.382), sin(angle - t * 0.618), cos(angle + t * 0.382)) * dist2 * 0.09 * vol + camDir;
     p *= g2() + vol * g5 + peak * g3();
     p *= vec3(cos(swirl), sin(swirl), sin(wave)) * dist2 + p * (g2() + peak * g5);
     
     // ─── 多層圓形/環狀結構 ───────────────────────────────────
-    vec3 col =  camDir;
+    vec3 col;
     float accum = 0.0;
     
     for(float i = 1.0; i <= 123.1; i++) {
@@ -146,7 +146,7 @@ void main() {
         float pulse = sin(t * (0.618 + fi * 1.618) + fi * TAU * 0.618) * 0.618 + 0.382 + swing;
         pulse = mix(pulse, 1.0, peak * 0.618);
         
-        vec3 hue = g2() + g3() * cos(TAU * vec3(0.0, g3(), g1()) + fi * g4 + t * 0.382) +  + camDir;
+        vec3 hue = g2() + g3() * cos(TAU * vec3(0.0, g3(), g1()) + fi * g4 + t * 0.382) + camDir;
         hue *= (g3() + vol * 1.2);
         
         float glow = ring * (g3() + pulse * 0.618) * (g1() - fi * g5);
