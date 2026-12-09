@@ -2533,7 +2533,7 @@ class AudioMap {
 						/*this.analyser.getByteFrequencyData(this.dataArray);
 						this.analyserLeft.getByteFrequencyData(this.leftData);
 						this.analyserRight.getByteFrequencyData(this.rightData);*/
-						this.internalUpdate(0);
+						this.internalUpdate(0, interval);
 						
 						if(this.params['intensity']>0.618 && this.params['complexity']>0.618) {
 							
@@ -2613,11 +2613,12 @@ class AudioMap {
 			
 			if (document.hidden) return;
 			
-			this.internalUpdate(frameCount); // 處理音訊、時間、Uniforms 同步
+			const delta = now - lastTime;
+			
+			this.internalUpdate(frameCount, delta); // 處理音訊、時間、Uniforms 同步
 
 			frameCount++;
 
-            const delta = now - lastTime;
 			if (delta >= 1000) {
                 fps = Math.round((frameCount * 1000) / delta);
 				frameCount = 0;
@@ -2656,7 +2657,7 @@ class AudioMap {
 		return Math.min(Math.max(src + (target - src) * 0.005, min), max);
 	}
 	
-	internalUpdate(frameCount){
+	internalUpdate(frameCount, dt){
 		// 更新時間
 		this.material.uniforms.u_time.value += 0.005 + this.params.speed * 0.01314;
 		
@@ -2693,9 +2694,31 @@ class AudioMap {
 		// surprise 越小，越靠近 1（不花俏、乖乖照原本走）
 		// surprise 越大，越靠近原本的 this.magicCube[...]（轉折時才放出來）
 		const s = this.feedback ? this.feedback.surprise : 0;
-		const mix = Math.min(1, Math.max(0, s)); // 確保落在 0~1 之間
+		const effectiveMix = Math.min(1, Math.max(0, s)); // 確保落在 0~1 之間
+		
+		// 假設 safeBpm 已算出，deltaBeats = (safeBpm
+		const deltaBeats = (this.material.uniforms.u_bpm.value / 60) * dt
+		// 用一個「氣息槽 (breath)」來代表這口氣還剩多少 (1.0 = 氣很足, 0.0 = 該換氣了)
+		if (!this.breath) this.breath = 1.0;
 
-		const factor = (k) => 1 + (this.magicCube[(index + k) % 6] - 1) * mix;
+		// 1. 正在大幅度輸出時，慢慢把這口氣用掉；輸出小的時候，很快吸一口氣回來
+		const exhalePerBeat = 0.1459;  // 大約唱個 6~7 拍會需要換氣
+		const inhalePerBeat = 0.382;  // 吸氣通常很快，1~2 拍就能補回來
+
+		if (effectiveMix > 0.236) {
+		  this.breath -= effectiveMix * exhalePerBeat * deltaBeats;
+		} else {
+		  this.breath += inhalePerBeat * deltaBeats;
+		}
+
+		this.breath = Math.max(0.0, Math.min(1.0, this.breath));
+
+		// 2. 氣快用完（breath < 0.25）時，稍微收斂力道、拉高一點門檻，像「吸一口氣」
+		const isBreathingIn = this.breath < 0.382;
+		const breathScale = isBreathingIn ? 0.618 : 1.0;
+		const finalMix = effectiveMix * breathScale;
+
+		const factor = (k) => 1 + (this.magicCube[(index + k) % 6] - 1) * finalMix;
 
 		if (this.feedback && this.feedbackMode) {
 			this.material.uniforms.u_intensity.value    *= factor(0);
