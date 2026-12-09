@@ -2696,8 +2696,7 @@ class AudioMap {
 		const s = this.feedback ? this.feedback.surprise : 0;
 		const effectiveMix = Math.min(1, Math.max(0, s)); // 確保落在 0~1 之間
 		
-		// 假設 safeBpm 已算出，deltaBeats = (safeBpm
-		const deltaBeats = (this.material.uniforms.u_bpm.value / 60) * dt
+		const deltaBeats = (this.material.uniforms.u_bpm.value / 60) * (dt / 1000)
 		// 用一個「氣息槽 (breath)」來代表這口氣還剩多少 (1.0 = 氣很足, 0.0 = 該換氣了)
 		if (!this.breath) this.breath = 1.0;
 
