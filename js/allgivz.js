@@ -2690,12 +2690,21 @@ class AudioMap {
 		const index = frameCount % 6;
 		this.material.uniforms.u_camIndex.value = index;
 		
-		this.material.uniforms.u_intensity.value *= this.magicCube[index % 6];
-		this.material.uniforms.u_complexity.value *= this.magicCube[(index + 1) % 6];
-		this.material.uniforms.u_speed.value *= this.magicCube[(index + 2) % 6];
-		this.material.uniforms.u_volume.value *= this.magicCube[(index + 3) % 6];
-		this.material.uniforms.u_peak.value *= this.magicCube[(index + 4) % 6];
-		this.material.uniforms.u_volume_smooth.value *= this.magicCube[(index + 5) % 6];
+		// surprise 越小，越靠近 1（不花俏、乖乖照原本走）
+		// surprise 越大，越靠近原本的 this.magicCube[...]（轉折時才放出來）
+		const s = this.feedback ? this.feedback.surprise : 0;
+		const mix = Math.min(1, Math.max(0, s)); // 確保落在 0~1 之間
+
+		const factor = (k) => 1 + (this.magicCube[(index + k) % 6] - 1) * mix;
+
+		if (this.feedback && this.feedbackMode) {
+			this.material.uniforms.u_intensity.value    *= factor(0);
+			this.material.uniforms.u_complexity.value   *= factor(1);
+			this.material.uniforms.u_speed.value        *= factor(2);
+			this.material.uniforms.u_volume.value       *= factor(3);
+			this.material.uniforms.u_peak.value         *= factor(4);
+			this.material.uniforms.u_volume_smooth.value*= factor(5);
+		}
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
@@ -2873,6 +2882,10 @@ class FeedbackManager {
         this.rtPrev = new THREE.WebGLRenderTarget(1, 1, rtParams);
         this.pixelBuffer = new Uint8Array(4);
 		this.pannerPos = new THREE.Vector3(0.0, 0.0, 0.0);
+		
+		this.prevSample = null;
+		this.currSample = null;
+		this.surprise = 0;
 
         this.material = new THREE.ShaderMaterial({
             uniforms: {
@@ -2941,26 +2954,41 @@ class FeedbackManager {
     }
 
     update(mainSceneTexture) {
-        const currentRT = this.renderer.getRenderTarget();
-        this.material.uniforms.u_currentFrame.value = mainSceneTexture;
-        this.material.uniforms.u_prevFrame.value = this.rtPrev.texture;
+		const currentRT = this.renderer.getRenderTarget();
+		this.material.uniforms.u_currentFrame.value = mainSceneTexture;
+		this.material.uniforms.u_prevFrame.value = this.rtPrev.texture;
 
-        this.renderer.setRenderTarget(this.rtCurrent);
-        this.renderer.render(this.scene, this.camera);
-        this.renderer.readRenderTargetPixels(this.rtCurrent, 0, 0, 1, 1, this.pixelBuffer);
-        this.renderer.setRenderTarget(currentRT);
+		this.renderer.setRenderTarget(this.rtCurrent);
+		this.renderer.render(this.scene, this.camera);
+		this.renderer.readRenderTargetPixels(this.rtCurrent, 0, 0, 1, 1, this.pixelBuffer);
+		this.renderer.setRenderTarget(currentRT);
 
-        let temp = this.rtPrev;
-        this.rtPrev = this.rtCurrent;
-        this.rtCurrent = temp;
+		let temp = this.rtPrev;
+		this.rtPrev = this.rtCurrent;
+		this.rtCurrent = temp;
 
-        // 平滑處理 (EMA)
-        for (let i = 0; i < 4; i++) {
-            this.smoothed[i] = this.alpha * this.pixelBuffer[i] + (1 - this.alpha) * this.smoothed[i];
-        }
+		// 平滑處理 (EMA)
+		for (let i = 0; i < 4; i++) {
+			this.smoothed[i] = this.alpha * this.pixelBuffer[i] + (1 - this.alpha) * this.smoothed[i];
+		}
 
-        this.applyAudioFeedback();
-    }
+		// 以通道 2 (B: 亮度) 為例算預測誤差 (Surprise)
+		const ch = 2;
+		const actual = this.pixelBuffer[ch];
+
+		if (this.currSample !== null && this.prevSample !== null) {
+			const slope = this.currSample - this.prevSample;
+			const pred = this.currSample + slope;
+			// 歸一化到約 0..1 區間（可視實際跳動幅度調整除數）
+			const rawSurprise = Math.abs(actual - pred) / 64;
+			this.surprise = Math.min(1, Math.max(0, rawSurprise));
+		}
+
+		this.prevSample = this.currSample;
+		this.currSample = actual;
+
+		this.applyAudioFeedback();
+	}
 
     applyAudioFeedback() {
         const data = this.smoothed;
