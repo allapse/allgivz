@@ -2696,25 +2696,7 @@ class AudioMap {
 		const s = this.feedback ? this.feedback.surprise : 0;
 		const effectiveMix = Math.min(1, Math.max(0, s)); // 確保落在 0~1 之間
 		
-		const deltaBeats = (this.material.uniforms.u_bpm.value / 60) * (dt / 1000)
-		// 用一個「氣息槽 (breath)」來代表這口氣還剩多少 (1.0 = 氣很足, 0.0 = 該換氣了)
-		if (!this.breath) this.breath = 1.0;
-
-		// 1. 正在大幅度輸出時，慢慢把這口氣用掉；輸出小的時候，很快吸一口氣回來
-		const exhalePerBeat = 0.382;  // 大約唱個 6~7 拍會需要換氣
-		const inhalePerBeat = 0.618;  // 吸氣通常很快，1~2 拍就能補回來
-
-		if (effectiveMix > 0.382) {
-		  this.breath -= effectiveMix * exhalePerBeat * deltaBeats;
-		} else {
-		  this.breath += inhalePerBeat * deltaBeats;
-		}
-
-		this.breath = Math.max(0.0, Math.min(1.0, this.breath));
-
-		// 2. 氣快用完（breath < 0.25）時，稍微收斂力道、拉高一點門檻，像「吸一口氣」
-		const isBreathingIn = this.breath < 0.382;
-		const breathScale = isBreathingIn ? 0.618 : 1.0;
+		const breathScale = this.l ? 0.618 : 1.0;
 		const finalMix = effectiveMix * breathScale;
 
 		const factor = (k) => 1 + (this.magicCube[(index + k) % 6] - 1) * finalMix;
