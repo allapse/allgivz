@@ -2701,10 +2701,10 @@ class AudioMap {
 		if (!this.breath) this.breath = 1.0;
 
 		// 1. 正在大幅度輸出時，慢慢把這口氣用掉；輸出小的時候，很快吸一口氣回來
-		const exhalePerBeat = 0.1459;  // 大約唱個 6~7 拍會需要換氣
-		const inhalePerBeat = 0.382;  // 吸氣通常很快，1~2 拍就能補回來
+		const exhalePerBeat = 0.382;  // 大約唱個 6~7 拍會需要換氣
+		const inhalePerBeat = 0.618;  // 吸氣通常很快，1~2 拍就能補回來
 
-		if (effectiveMix > 0.236) {
+		if (effectiveMix > 0.382) {
 		  this.breath -= effectiveMix * exhalePerBeat * deltaBeats;
 		} else {
 		  this.breath += inhalePerBeat * deltaBeats;
