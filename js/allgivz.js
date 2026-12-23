@@ -119,7 +119,10 @@ class AudioMap {
 		this.iirParams = {
 			intensity: this.params.intensity,
 			complexity: this.params.complexity,
-			speed: this.params.speed
+			speed: this.params.speed,
+			volume: 0,
+			peak: 0,
+			volume_smooth: 0
 		};
 		this.feedback = null;
 		this.feedbackMode = false;
@@ -2671,23 +2674,41 @@ class AudioMap {
 	updateShaderUniforms() {
 		this.iirParams.intensity = this.stepIIR(
 			this.iirParams.intensity,
-			this.params.intensity,
-			this.params.speed
+			this.material.uniforms.u_intensity.value,
+			this.magicCube[0]
 		);
 		this.iirParams.complexity = this.stepIIR(
 			this.iirParams.complexity,
-			this.params.complexity,
-			this.params.intensity
+			this.material.uniforms.u_complexity.value,
+			this.magicCube[1]
 		);
 		this.iirParams.speed = this.stepIIR(
 			this.iirParams.speed,
-			this.params.speed,
-			this.params.complexity
+			this.material.uniforms.u_speed.value,
+			this.magicCube[2]
+		);
+		this.iirParams.volume = this.stepIIR(
+			this.iirParams.volume,
+			this.material.uniforms.u_volume.value,
+			this.magicCube[3]
+		);
+		this.iirParams.peak = this.stepIIR(
+			this.iirParams.peak,
+			this.material.uniforms.u_peak.value,
+			this.magicCube[4]
+		);
+		this.iirParams.volume_smooth = this.stepIIR(
+			this.iirParams.volume_smooth,
+			this.material.uniforms.u_volume_smooth.value,
+			this.magicCube[5]
 		);
 
 		this.material.uniforms.u_intensity.value = this.iirParams.intensity;
 		this.material.uniforms.u_complexity.value = this.iirParams.complexity;
 		this.material.uniforms.u_speed.value = this.iirParams.speed;
+		this.material.uniforms.u_volume.value = this.iirParams.volume;
+		this.material.uniforms.u_peak.value = this.iirParams.peak;
+		this.material.uniforms.u_volume_smooth.value = this.iirParams.volume_smooth;
 	}
 	
 	internalUpdate(frameCount, dt){
@@ -2743,9 +2764,7 @@ class AudioMap {
 			this.material.uniforms.u_volume_smooth.value*= factor(5);
 		}
 		
-		if(s < 0.618){
-			this.updateShaderUniforms();
-		}
+		this.updateShaderUniforms();
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
