@@ -2743,7 +2743,9 @@ class AudioMap {
 			this.material.uniforms.u_volume_smooth.value*= factor(5);
 		}
 		
-		this.updateShaderUniforms();
+		if(s < 0.618){
+			this.updateShaderUniforms();
+		}
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
