@@ -2667,7 +2667,7 @@ class AudioMap {
 	
 	stepIIR(current, target, alpha) {
 		// 限制 alpha 落在 (0, 1]，避免超過範圍造成失控或停滯
-		const a = Math.min(1, Math.max(0.0001, alpha));
+		const a = Math.min(1, Math.max(0.0001, 1 / alpha));
 		return (1 - a) * current + a * target;
 	}
 	
