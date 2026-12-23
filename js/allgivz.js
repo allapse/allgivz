@@ -2764,7 +2764,7 @@ class AudioMap {
 			this.material.uniforms.u_volume_smooth.value*= factor(5);
 		}
 		
-		if(s < 0.618){
+		if(s > 0.618){
 			this.updateShaderUniforms();
 		}
 		
