@@ -116,6 +116,11 @@ class AudioMap {
 		this.targetA = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, params);
 		this.targetB = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, params);
 		this.params = { intensity: 0.0, speed: 0.0, complexity: 0.0, left: 0.0, right: 0.0};
+		this.iirParams = {
+			intensity: this.params.intensity,
+			complexity: this.params.complexity,
+			speed: this.params.speed
+		};
 		this.feedback = null;
 		this.feedbackMode = false;
 		
@@ -2657,6 +2662,34 @@ class AudioMap {
 		return Math.min(Math.max(src + (target - src) * 0.005, min), max);
 	}
 	
+	stepIIR(current, target, alpha) {
+		// 限制 alpha 落在 (0, 1]，避免超過範圍造成失控或停滯
+		const a = Math.min(1, Math.max(0.0001, alpha));
+		return (1 - a) * current + a * target;
+	}
+	
+	updateShaderUniforms() {
+		this.iirParams.intensity = this.stepIIR(
+			this.iirParams.intensity,
+			this.params.intensity,
+			this.params.speed
+		);
+		this.iirParams.complexity = this.stepIIR(
+			this.iirParams.complexity,
+			this.params.complexity,
+			this.params.intensity
+		);
+		this.iirParams.speed = this.stepIIR(
+			this.iirParams.speed,
+			this.params.speed,
+			this.params.complexity
+		);
+
+		this.material.uniforms.u_intensity.value = this.iirParams.intensity;
+		this.material.uniforms.u_complexity.value = this.iirParams.complexity;
+		this.material.uniforms.u_speed.value = this.iirParams.speed;
+	}
+	
 	internalUpdate(frameCount, dt){
 		// 更新時間
 		this.material.uniforms.u_time.value += 0.005 + this.params.speed * 0.01314;
@@ -2709,6 +2742,8 @@ class AudioMap {
 			this.material.uniforms.u_peak.value         *= factor(4);
 			this.material.uniforms.u_volume_smooth.value*= factor(5);
 		}
+		
+		this.updateShaderUniforms();
 		
 		// 不管有沒有 needsFeedback，都要先畫出這一幀
 		this.renderer.setRenderTarget(this.targetA);
